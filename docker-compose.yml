@@ -1,0 +1,14 @@
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+  api:
+    build: .
+    ports:
+      - "4001:4001"
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/mern_openai_hub
+      AI_MOCK_MODE: "true"
+    depends_on:
+      - mongo
