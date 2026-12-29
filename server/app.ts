@@ -4,11 +4,22 @@ import { OpenAIClient } from "./ai/openaiClient.ts";
 import { RagService } from "./services/ragService.ts";
 import { ObservabilityTracker, attachCorrelationId, sendJson } from "./middleware/observability.ts";
 
+class BadRequestError extends Error {}
+
 async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(Buffer.from(chunk));
   if (chunks.length === 0) return {};
-  return JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new BadRequestError("request body must be valid JSON");
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new BadRequestError("request body must be a JSON object");
+  }
+  return parsed as Record<string, unknown>;
 }
 
 export function createHubApp() {
@@ -77,6 +88,7 @@ export function createHubApp() {
       }
       return finish(404, { error: "route not found" });
     } catch (err) {
+      if (err instanceof BadRequestError) return finish(400, { error: err.message });
       return finish(500, { error: err instanceof Error ? err.message : "internal error" });
     }
   };

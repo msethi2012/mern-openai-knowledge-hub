@@ -51,3 +51,30 @@ test("HTTP API end-to-end: health, document ingest, grounded chat, and session h
     server.close();
   }
 });
+
+test("malformed or non-object JSON bodies get a 400 instead of a 500", async () => {
+  const { server } = createHubApp();
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const broken = await fetch(`${base}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{ question: oops"
+    });
+    assert.equal(broken.status, 400);
+    assert.deepEqual(await broken.json(), { error: "request body must be valid JSON" });
+
+    const arrayBody = await fetch(`${base}/api/documents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(["not", "an", "object"])
+    });
+    assert.equal(arrayBody.status, 400);
+    assert.deepEqual(await arrayBody.json(), { error: "request body must be a JSON object" });
+  } finally {
+    server.close();
+  }
+});
